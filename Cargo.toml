@@ -29,6 +29,8 @@ features = [
     "Win32_System_Threading",
     # GetModuleHandleA
     "Win32_System_LibraryLoader",
+    # GetAsyncKeyState (Esc to exit)
+    "Win32_UI_Input_KeyboardAndMouse",
 ]
 
 # used for hooking functions with more ease

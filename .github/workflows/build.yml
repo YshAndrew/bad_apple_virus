@@ -51,4 +51,8 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $tag = "${{ github.ref_name }}"
-          gh release create $tag dist/bad_apple-windows-x86_64.zip dist/bad_apple.exe --title $tag --generate-notes
+          if ($tag -match '-') {
+              gh release create $tag dist/bad_apple-windows-x86_64.zip dist/bad_apple.exe --title $tag --prerelease --notes "Windows 11 / 高 DPI 闪烁与窗口跳动修复测试版。运行后按 Esc 可随时退出。"
+          } else {
+              gh release create $tag dist/bad_apple-windows-x86_64.zip dist/bad_apple.exe --title $tag --generate-notes
+          }

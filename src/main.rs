@@ -11,6 +11,7 @@ use kira::{
     sound::streaming::{StreamingSoundData, StreamingSoundSettings},
 };
 use windows::Win32::Graphics::Gdi::CreateSolidBrush;
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_ESCAPE};
 use windows::{
     core::*,
     Win32::{Foundation::*, UI::WindowsAndMessaging::*},
@@ -28,7 +29,10 @@ unsafe extern "system" fn wnd_proc(
     lparam: LPARAM,
 ) -> LRESULT {
     if msg == WM_CLOSE {
-        println!("WM_CLOSE (wnd_proc)");
+        // Quit the whole app instead of destroying one window and leaving
+        // a dangling handle in the window collection.
+        unsafe { PostQuitMessage(0) };
+        return LRESULT(0);
     }
     DefWindowProcA(hwnd, msg, wparam, lparam)
 }
@@ -92,7 +96,7 @@ impl DeferredWindow {
             CreateWindowExA(
                 // WS_EX_TOPMOST | WS_EX_NOACTIVATE, // Minimize/Maximize/Close
                 // WS_EX_TOPMOST | WS_EX_APPWINDOW, // taskbar, Minimize/Maximize/Close
-                WS_EX_TOPMOST | WS_EX_TOOLWINDOW, // no taskbar, Close button only
+                WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, // no taskbar, never steal focus
                 PCSTR(WND_CLASS.as_ptr() as _),
                 s!("Bad Apple!!"),
                 WS_OVERLAPPEDWINDOW,
@@ -136,9 +140,9 @@ impl DeferredWindow {
     }
 
     fn draw(&mut self, hwinposinfo: isize) -> isize {
-        // SWP_NOACTIVATE: all windows stay grey
-        // no SWP_NOACTIVATE: most recent window touched bounces around. Looks kinda cool.
-        let mut flags = SWP_NOZORDER /*| SWP_NOACTIVATE*/;
+        // Keep focus where the user had it; activating windows on every frame
+        // caused title-bar/focus flicker and Z-order jitter on Windows 11.
+        let mut flags = SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOCOPYBITS;
 
         if !self.sz_stale {
             flags |= SWP_NOSIZE;
@@ -179,7 +183,7 @@ impl DeferredWindow {
     }
 }
 
-fn usable_monitor_sz() -> (i32, i32) {
+fn usable_monitor_sz() -> (i32, i32, i32, i32) {
     let mut sz: RECT = Default::default();
     assert!(unsafe {
         SystemParametersInfoA(
@@ -192,6 +196,8 @@ fn usable_monitor_sz() -> (i32, i32) {
     });
 
     (
+        sz.left,
+        sz.top,
         (sz.right - sz.left).try_into().unwrap(),
         (sz.bottom - sz.top).try_into().unwrap(),
     )
@@ -296,9 +302,22 @@ fn main() {
         // wins.iter().for_each(|win| {ShowWindow(*win, SW_SHOW);});
         // println!("Done! in {:?}", now.elapsed());
 
-        let (usable_x, usable_y) = usable_monitor_sz();
+        let (origin_x, origin_y, usable_x, usable_y) = usable_monitor_sz();
         let ratio_x = usable_x as f32 / BASE_WIDTH as f32;
         let ratio_y = usable_y as f32 / BASE_HEIGHT as f32;
+
+        // Measure non-client chrome at runtime instead of hardcoded Win10 offsets,
+        // so the white client area matches each box size on Windows 11 / high DPI.
+        let ex_style = WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
+        let mut chrome = RECT {
+            left: 0,
+            top: 0,
+            right: 0,
+            bottom: 0,
+        };
+        let _ = AdjustWindowRectEx(&mut chrome, WS_OVERLAPPEDWINDOW, false, ex_style);
+        let fudge_x = chrome.right - chrome.left;
+        let fudge_y = chrome.bottom - chrome.top;
 
         SetTimer(None, 1, 16, None); // nyquist 30fps
 
@@ -309,9 +328,13 @@ fn main() {
             // note: mouse moves only trigger when over the window
             while PeekMessageA(&mut msg, None, 0, 0, PM_REMOVE).as_bool() {
                 if msg.message == WM_QUIT {
-                    println!("WM_QUIT");
-                    break;
+                    break 'outer;
                 } else if msg.message == WM_TIMER {
+                    // Global Esc exit even when none of the windows has focus.
+                    let esc_down = (unsafe { GetAsyncKeyState(VK_ESCAPE.0 as i32) } as u16 & 0x8000) != 0;
+                    if esc_down {
+                        break 'outer;
+                    }
                     let current_tick = clock.time().ticks;
                     // nothing to do yet, eg next_tick = 1, current_tick = 0
                     if next_tick > current_tick {
@@ -341,16 +364,13 @@ fn main() {
                         };
 
                         let win = windows.next().unwrap();
-                        // windows have padding, cbf working out exactly what
-                        const FUDGE_X: i32 = 15;
-                        const FUDGE_Y: i32 = 8;
                         win.set_pos(
-                            (coords.x as f32 * ratio_x) as i32,
-                            (coords.y as f32 * ratio_y) as i32,
+                            origin_x + (coords.x as f32 * ratio_x) as i32,
+                            origin_y + (coords.y as f32 * ratio_y) as i32,
                         );
                         win.set_sz(
-                            (coords.w.get() as f32 * ratio_x) as i32 + FUDGE_X,
-                            (coords.h.get() as f32 * ratio_y) as i32 + FUDGE_Y,
+                            (coords.w.get() as f32 * ratio_x) as i32 + fudge_x,
+                            (coords.h.get() as f32 * ratio_y) as i32 + fudge_y,
                         );
                         win.set_visible(true);
                     }
