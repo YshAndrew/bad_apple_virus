@@ -85,7 +85,7 @@ impl DeferredWindow {
         }
     }
 
-    fn new() -> Self {
+    fn new(win_style: WINDOW_STYLE) -> Self {
         let w = 200;
         let h = 100;
         let x = 10;
@@ -99,7 +99,7 @@ impl DeferredWindow {
                 WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, // no taskbar, never steal focus
                 PCSTR(WND_CLASS.as_ptr() as _),
                 s!("Bad Apple!!"),
-                WS_OVERLAPPEDWINDOW,
+                win_style,
                 // WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_THICKFRAME,
                 // x,y,w,h
                 x,
@@ -268,9 +268,20 @@ fn main() {
     unsafe {
         // todo WM_PARENTNOTIFY
 
+        // Default to thin-bordered popup windows so each window's outer size
+        // matches its video box closely. Pass --titlebar for classic caption windows.
+        let use_titlebar = std::env::args().any(|arg| arg == "--titlebar");
+        let win_style = if use_titlebar {
+            WS_OVERLAPPEDWINDOW
+        } else {
+            WS_POPUP | WS_BORDER
+        };
+
         println!("Creating windows...");
         let now = Instant::now();
-        let wins: Vec<DeferredWindow> = (0..MAX_WINDOWS).map(|_| DeferredWindow::new()).collect();
+        let wins: Vec<DeferredWindow> = (0..MAX_WINDOWS)
+            .map(|_| DeferredWindow::new(win_style))
+            .collect();
         println!("Done! in {:?}", now.elapsed());
 
         let mut collection = WindowCollection::new(wins);
@@ -315,9 +326,12 @@ fn main() {
             right: 0,
             bottom: 0,
         };
-        let _ = AdjustWindowRectEx(&mut chrome, WS_OVERLAPPEDWINDOW, false, ex_style);
-        let fudge_x = chrome.right - chrome.left;
-        let fudge_y = chrome.bottom - chrome.top;
+        let _ = AdjustWindowRectEx(&mut chrome, win_style, false, ex_style);
+        // Per-side non-client offsets from window rect to client rect.
+        let pad_left = -chrome.left;
+        let pad_top = -chrome.top;
+        let pad_right = chrome.right;
+        let pad_bottom = chrome.bottom;
 
         SetTimer(None, 1, 16, None); // nyquist 30fps
 
@@ -364,13 +378,15 @@ fn main() {
                         };
 
                         let win = windows.next().unwrap();
-                        win.set_pos(
-                            origin_x + (coords.x as f32 * ratio_x) as i32,
-                            origin_y + (coords.y as f32 * ratio_y) as i32,
-                        );
+                        let client_w = ((coords.w.get() as f32 * ratio_x) as i32).max(1);
+                        let client_h = ((coords.h.get() as f32 * ratio_y) as i32).max(1);
+                        let box_x = origin_x + (coords.x as f32 * ratio_x) as i32;
+                        let box_y = origin_y + (coords.y as f32 * ratio_y) as i32;
+                        // Align the client area (not the outer frame) to the box rect.
+                        win.set_pos(box_x - pad_left, box_y - pad_top);
                         win.set_sz(
-                            (coords.w.get() as f32 * ratio_x) as i32 + fudge_x,
-                            (coords.h.get() as f32 * ratio_y) as i32 + fudge_y,
+                            client_w + pad_left + pad_right,
+                            client_h + pad_top + pad_bottom,
                         );
                         win.set_visible(true);
                     }

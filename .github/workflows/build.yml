@@ -52,7 +52,7 @@ jobs:
         run: |
           $tag = "${{ github.ref_name }}"
           if ($tag -match '-') {
-              gh release create $tag dist/bad_apple-windows-x86_64.zip dist/bad_apple.exe --title $tag --prerelease --notes "Windows 11 / 高 DPI 闪烁与窗口跳动修复测试版。运行后按 Esc 可随时退出。"
+              gh release create $tag dist/bad_apple-windows-x86_64.zip dist/bad_apple.exe --title $tag --prerelease --notes "Windows 11 / 高 DPI 窗口尺寸与闪烁修复测试版。默认细边框小窗口，加 --titlebar 可切换经典标题栏窗口；按 Esc 可随时退出。"
           } else {
               gh release create $tag dist/bad_apple-windows-x86_64.zip dist/bad_apple.exe --title $tag --generate-notes
           }

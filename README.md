@@ -52,6 +52,11 @@ All of these I have not tried yet, but would be great additions:
 
 Should be fine to just `cargo build --release`.
 
+Running:
+- `bad_apple.exe` — thin-bordered windows (default; client size/position matches the video boxes).
+- `bad_apple.exe --titlebar` — classic `WS_OVERLAPPEDWINDOW` windows with title bars.
+- Press **Esc** at any time to quit.
+
 Look at `bad apple.py` for the pre-processing to take an input video and turn it
 into `boxes.bin`, a space-optimized representation of the window bounds for each
 frame. The script is jank, don't come complaining.
