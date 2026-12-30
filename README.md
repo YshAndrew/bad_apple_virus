@@ -53,8 +53,8 @@ All of these I have not tried yet, but would be great additions:
 Should be fine to just `cargo build --release`.
 
 Running:
-- `bad_apple.exe` — thin-bordered windows (default; client size/position matches the video boxes).
-- `bad_apple.exe --titlebar` — classic `WS_OVERLAPPEDWINDOW` windows with title bars.
+- `bad_apple.exe` — classic `WS_OVERLAPPEDWINDOW` title-bar windows (default; the authentic "virus" look).
+- `bad_apple.exe --borderless` — thin-bordered popup windows without title bars.
 - Press **Esc** at any time to quit.
 
 Look at `bad apple.py` for the pre-processing to take an input video and turn it

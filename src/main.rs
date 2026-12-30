@@ -272,13 +272,15 @@ fn main() {
     unsafe {
         // todo WM_PARENTNOTIFY
 
-        // Default to thin-bordered popup windows so each window's outer size
-        // matches its video box closely. Pass --titlebar for classic caption windows.
-        let use_titlebar = std::env::args().any(|arg| arg == "--titlebar");
-        let win_style = if use_titlebar {
-            WS_OVERLAPPEDWINDOW
-        } else {
+        // Classic title-bar windows by default for the authentic "virus" look.
+        // WS_EX_TOOLWINDOW keeps the caption compact (close button only) and
+        // avoids the 202px system minimum width at 150% DPI.
+        // Pass --borderless for thin-bordered popup windows without captions.
+        let borderless = std::env::args().any(|arg| arg == "--borderless" || arg == "--thin");
+        let win_style = if borderless {
             WS_POPUP | WS_BORDER
+        } else {
+            WS_OVERLAPPEDWINDOW
         };
 
         println!("Creating windows...");
