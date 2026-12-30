@@ -236,7 +236,11 @@ impl WindowCollection {
 
 // Focus on small binary size: width/height are NonZero so Option<>
 // becomes free!
-#[repr(packed)]
+// `repr(C, packed)` is required: plain `repr(packed)` lets rustc reorder
+// fields, which desynchronises the in-memory layout from boxes.bin's
+// [x, y, w, h] byte order on newer compilers and produces giant misplaced
+// windows (or treats x == 0 boxes as frame separators).
+#[repr(C, packed)]
 #[derive(Debug, Copy, Clone)]
 pub struct WinCoords {
     x: u8,
@@ -259,7 +263,7 @@ fn main() {
     let frames: &[Option<WinCoords>] = unsafe {
         std::slice::from_raw_parts(
             frames_raw.as_ptr() as *const _,
-            frames_raw.len() / std::mem::size_of::<WinCoords>(),
+            frames_raw.len() / std::mem::size_of::<Option<WinCoords>>(),
         )
     };
     let mut frames_iter = frames.iter();
